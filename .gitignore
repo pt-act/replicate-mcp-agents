@@ -18,3 +18,5 @@ htmlcov/
 .agents/
 .env
 .secrets.baseline
+.agents.zip
+.metis/
