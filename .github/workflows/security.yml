@@ -75,6 +75,10 @@ jobs:
         run: |
           python -m venv /tmp/consumer
           /tmp/consumer/bin/pip install --upgrade pip
+          # Keep the venv toolchain current: the published-wheel audit
+          # otherwise flags the venv's own setuptools (PYSEC-2026-3447,
+          # GHSA-xmj3-9gf7-h52w), which is not a project dependency.
+          /tmp/consumer/bin/pip install --upgrade setuptools
           /tmp/consumer/bin/pip install ./dist/*.whl
           /tmp/consumer/bin/pip install pip-audit
       - name: Print resolved transitive versions (transparency)

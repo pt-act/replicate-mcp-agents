@@ -5,6 +5,32 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+**Security CI Remediation — MCP SDK + certifi advisories (2026-11-30)**
+- The nightly `Security` workflow's blocking `pip-audit (lockfile / dev+CI env)`
+  job failed on the default branch: 7 rows / 6 distinct IDs in 2 packages —
+  `certifi 2025.10.5` (PYSEC-2026-4320, fix `2026.10.18`) and `mcp 1.28.1`
+  (CVE-2026-59951, CVE-2026-116684, CVE-2026-116685, CVE-2026-116686,
+  CVE-2026-115563 — CVSS 6.5 for the last; fix `1.30.0` / `2.2.0`).
+- Remediated: the core floor is now `mcp>=1.30.0` (stays in the 1.x line; no
+  2.x jump) and the `secure` extra floor is now `certifi>=2026.10.18`;
+  `poetry.lock` resolves `mcp 1.30.0` and `certifi 2026.11.20`. Verified:
+  `pip-audit -r <exported lockfile>` → `No known vulnerabilities found`.
+- Scope unchanged: `certifi` remains a **transitive** via `httpx` that this
+  project does not import, so it stays in `[secure]` and is not declared as a
+  core dep (ADR-013). `mcp` is a direct dep, so its floor is core.
+- CVE-2026-59951 note: the advisory's `issuer=` requirement only bites when
+  configuring the MCP SDK's `PrivateKeyJwtAuthProvider` OAuth client provider.
+  This project never configures that provider (no usage in `src/` or `tests/`),
+  so the version bump is sufficient here. Consumers who do use that provider
+  must also pass `issuer=` — upgrading alone does not change the behaviour.
+- Wheel-audit (non-blocking): the published-wheel job also flagged the
+  consumer venv's own `setuptools 79.0.1` (PYSEC-2026-3447, GHSA-xmj3-9gf7-h52w).
+  `setuptools` is not a project dependency (absent from `poetry.lock`), so it
+  is not added to `[secure]` — that would misrepresent the graph, and the wheel
+  install does not install extras. Instead the wheel-audit job now upgrades
+  `setuptools` in the consumer venv alongside `pip`, so the consumer-side audit
+  reflects a current toolchain.
+
 **Security CI Remediation — PyJWT advisories & default-branch trigger coverage (2026-10-08)**
 - The nightly `Security` workflow's blocking `pip-audit (lockfile / dev+CI env)`
   job failed on the default branch: 14 advisories against the locked
@@ -17,12 +43,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Scope unchanged: `pyjwt` remains a **transitive** via `mcp[crypto]` that this
   project does not import, so it stays in `[secure]` and is not declared as a core
   dep (ADR-013).
-- **Outstanding — not fixed by #42:** workflow trigger case-sensitivity. The default
-  branch was renamed `Master` → `Main`, but `ci.yml`'s `push` filter lists
-  `[main, Master, "feature/**"]` and `security.yml`'s lists `[main]`. GitHub branch
-  filters are case-sensitive, so `main` ≠ `Main`: neither `CI` nor `Security` runs
-  on pushes/merges to `Main` — the default branch is scanned only by the nightly
-  cron. See the ADR-013 amendment for the two-line fix.
+- **Correction (2026-11-30) — the "Outstanding" claim below was wrong:** both
+  `ci.yml` and `security.yml` list `Main` in their `push` filters
+  (`ci.yml` `[main, Main, "feature/**"]`, `security.yml` `[main, Main]`), and
+  both workflows ran on pushes to `Main` on 2026-11-30 (CI run 46387478253
+  success; Security run 46408707422 failure on `pip-audit`). There was no
+  trigger gap to fix — the default branch is scanned by push runs as well as
+  the nightly cron, so the ADR-013 amendment for the two-line fix is not needed.
 
 **Transitive Dependency Security Posture & CVE Remediation**
 - See ADR-013: `docs/adr/013-transitive-security-posture.md` for the full architecture and rationale.
